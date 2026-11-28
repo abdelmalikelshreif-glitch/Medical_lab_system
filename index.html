@@ -5015,3 +5015,64 @@ document.querySelectorAll(
 </script>
 
 
+
+<script>
+/* LabNova - Automatic CBC Red Cell Indices */
+(function () {
+  "use strict";
+
+  function calculateCBCIndices() {
+    function getValue(name) {
+      const field = document.querySelector(
+        '.ln-cbc-result[data-parameter="' + name + '"]'
+      );
+      if (!field || !field.value.trim()) return null;
+
+      const value = Number(field.value.replace(",", "."));
+      return Number.isFinite(value) ? value : null;
+    }
+
+    const rbc = getValue("RBC");
+    const hgb = getValue("HGB");
+    const hct = getValue("HCT");
+
+    const formulas = {
+      "MCV": rbc && hct ? hct * 10 / rbc : null,
+      "MCH": rbc && hgb ? hgb * 10 / rbc : null,
+      "MCHC": hct && hgb ? hgb * 100 / hct : null
+    };
+
+    Object.keys(formulas).forEach(function(name) {
+      const field = document.querySelector(
+        '.ln-cbc-result[data-parameter="' + name + '"]'
+      );
+
+      if (!field) return;
+
+      const value = formulas[name];
+      const nextValue = value === null ? "" : value.toFixed(1);
+
+      if (field.value !== nextValue) {
+        field.value = nextValue;
+        field.dispatchEvent(new Event("input", {
+          bubbles: true
+        }));
+      }
+    });
+  }
+
+  document.addEventListener("input", function(event) {
+    if (
+      event.target.matches(
+        '.ln-cbc-result[data-parameter="RBC"],' +
+        '.ln-cbc-result[data-parameter="HGB"],' +
+        '.ln-cbc-result[data-parameter="HCT"]'
+      )
+    ) {
+      calculateCBCIndices();
+    }
+  });
+
+  window.LabNovaCBC.calculateIndices = calculateCBCIndices;
+})();
+</script>
