@@ -4249,6 +4249,56 @@ document.querySelectorAll(
   updateCBC();
 
 })();
+  
+/* LabNova - CBC PRINT RESULTS FIX */
+(function () {
+  "use strict";
+
+  const previousPrintVisit = window.printVisit;
+
+  if (typeof previousPrintVisit !== "function") {
+    console.error("LabNova: print function not found");
+    return;
+  }
+
+  window.printVisit = function (visit) {
+    if (!visit || !Array.isArray(visit.results)) {
+      return previousPrintVisit(visit);
+    }
+
+    const fixedVisit = {
+      ...visit,
+      results: visit.results.flatMap(function (item) {
+
+        if (
+          item.name !== "CBC" ||
+          !Array.isArray(item.parameters)
+        ) {
+          return [item];
+        }
+
+        return item.parameters
+          .filter(function (p) {
+            return String(p.result || "").trim() !== "";
+          })
+          .map(function (p) {
+            return {
+              name: "CBC - " + p.name,
+              result: p.result,
+              unit: p.unit || "",
+              reference: p.reference || ""
+            };
+          });
+      })
+    };
+
+    previousPrintVisit(fixedVisit);
+  };
+
+  console.log("LabNova CBC Print Fix Ready");
+
+})();
+
 </script>
 
 
