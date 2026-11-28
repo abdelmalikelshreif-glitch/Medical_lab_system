@@ -4251,7 +4251,7 @@ document.querySelectorAll(
 })();
   
 
-/* LabNova - HA360 CBC PRINT LAYOUT */
+/* LabNova - HA360 CBC PRINT FINAL FIX */
 (function () {
   "use strict";
 
@@ -4260,15 +4260,10 @@ document.querySelectorAll(
   function esc(value) {
     return String(value == null ? "" : value).replace(
       /[&<>"']/g,
-      function (c) {
-        return {
-          "&": "&amp;",
-          "<": "&lt;",
-          ">": "&gt;",
-          '"': "&quot;",
-          "'": "&#39;"
-        }[c];
-      }
+      c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;",
+        '"': "&quot;", "'": "&#39;"
+      }[c])
     );
   }
 
@@ -4278,7 +4273,8 @@ document.querySelectorAll(
       /(-?\d+(?:\.\d+)?)\s*[-–—]\s*(-?\d+(?:\.\d+)?)/
     );
 
-    if (!Number.isFinite(v) || !m) return "";
+    if (!String(value == null ? "" : value).trim() ||
+        !Number.isFinite(v) || !m) return "";
 
     const a = Number(m[1]);
     const b = Number(m[2]);
@@ -4308,12 +4304,15 @@ document.querySelectorAll(
       .map(name => parameters.find(p =>
         String(p.name).toUpperCase() === name
       ))
-      .filter(Boolean);
+      .filter(p =>
+        p && String(p.result == null ? "" : p.result).trim() !== ""
+      );
+
+    if (!ordered.length) return "";
 
     const rows = ordered.map(p => {
       const flag = flagOf(p.result, p.reference);
-      const abnormal = !!flag;
-      const color = abnormal ? "#c00000" : "#172b3a";
+      const color = flag ? "#c00000" : "#172b3a";
 
       return `
         <tr>
@@ -4335,15 +4334,56 @@ document.querySelectorAll(
               <th>Unit</th>
             </tr>
           </thead>
-          <tbody>
-            ${rows || '<tr><td colspan="4">—</td></tr>'}
-          </tbody>
+          <tbody>${rows}</tbody>
         </table>
-        <div class="ha-chart">
-          <strong>${group.title}</strong>
-          <div>Histogram data not available</div>
-        </div>
       </div>`;
+  }
+
+  function otherTestRows(item) {
+    const rows = [];
+
+    if (Array.isArray(item.details) && item.details.length) {
+      item.details.forEach(d => {
+        const value = d.value;
+        if (String(value == null ? "" : value).trim() === "") return;
+
+        rows.push(`
+          <tr>
+            <td>${esc(d.parameter || item.name)}</td>
+            <td>${esc(value)}</td>
+            <td>${esc(d.unit)}</td>
+            <td>${esc(d.reference)}</td>
+          </tr>`);
+      });
+      return rows.join("");
+    }
+
+    if (Array.isArray(item.components) && item.components.length) {
+      item.components.forEach(c => {
+        if (String(c.value == null ? "" : c.value).trim() === "") return;
+
+        rows.push(`
+          <tr>
+            <td>${esc(item.name)} - ${esc(c.name)}</td>
+            <td>${esc(c.value)}</td>
+            <td>${esc(item.unit)}</td>
+            <td>${esc(item.reference)}</td>
+          </tr>`);
+      });
+      return rows.join("");
+    }
+
+    const value = item.result ?? item.value ?? "";
+
+    if (String(value).trim() === "") return "";
+
+    return `
+      <tr>
+        <td>${esc(item.name)}</td>
+        <td>${esc(value)}</td>
+        <td>${esc(item.unit)}</td>
+        <td>${esc(item.reference)}</td>
+      </tr>`;
   }
 
   window.printVisit = function (visit) {
@@ -4351,9 +4391,7 @@ document.querySelectorAll(
       item.name === "CBC" && Array.isArray(item.parameters)
     );
 
-    if (!cbc) {
-      return previousPrintVisit(visit);
-    }
+    if (!cbc) return previousPrintVisit(visit);
 
     const area = document.getElementById("printArea");
     if (!area) return;
@@ -4362,14 +4400,8 @@ document.querySelectorAll(
 
     const otherRows = (visit.results || [])
       .filter(item => item !== cbc)
-      .map(item => `
-        <tr>
-          <td>${esc(item.name)}</td>
-          <td>${esc(item.result)}</td>
-          <td>${esc(item.unit)}</td>
-          <td>${esc(item.reference)}</td>
-        </tr>`
-      ).join("");
+      .map(otherTestRows)
+      .join("");
 
     area.innerHTML = `
       <style>
@@ -4426,32 +4458,28 @@ document.querySelectorAll(
           text-align:left;
           font-weight:bold;
         }
-        .ha-chart {
-          height:105px;
-          background:#101820;
-          color:white;
-          margin-top:4px;
-          text-align:center;
-          padding:8px 3px;
-          box-sizing:border-box;
-          font-size:10px;
-        }
-        .ha-chart strong {
-          display:block;
-          font-size:14px;
-          margin-bottom:22px;
-        }
-        .ha-chart div {
-          color:#cbd5df;
-          font-size:9px;
-        }
         .ha-other {
           margin-top:15px;
           font-size:11px;
         }
+        .ha-other table {
+          width:100%;
+          border-collapse:collapse;
+        }
+        .ha-other th,.ha-other td {
+          border:1px solid #d0dce3;
+          padding:6px;
+          text-align:center;
+        }
+        .ha-other th {
+          background:#eaf1f5;
+        }
         @media print {
-          .ha-report { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-          .ha-group th,.ha-chart {
+          .ha-report {
+            -webkit-print-color-adjust:exact;
+            print-color-adjust:exact;
+          }
+          .ha-group th {
             -webkit-print-color-adjust:exact;
             print-color-adjust:exact;
           }
@@ -4480,7 +4508,12 @@ document.querySelectorAll(
             <h3>Other Tests</h3>
             <table>
               <thead>
-                <tr><th>Test</th><th>Result</th><th>Unit</th><th>Reference</th></tr>
+                <tr>
+                  <th>Test / Parameter</th>
+                  <th>Result</th>
+                  <th>Unit</th>
+                  <th>Reference</th>
+                </tr>
               </thead>
               <tbody>${otherRows}</tbody>
             </table>
@@ -4490,9 +4523,8 @@ document.querySelectorAll(
     window.print();
   };
 
-  console.log("LabNova HA360 CBC layout ready");
+  console.log("LabNova HA360 CBC print fixed");
 })();
-
 
 </script>
 
