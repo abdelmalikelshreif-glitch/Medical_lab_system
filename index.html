@@ -4250,54 +4250,249 @@ document.querySelectorAll(
 
 })();
   
-/* LabNova - CBC PRINT RESULTS FIX */
+
+/* LabNova - HA360 CBC PRINT LAYOUT */
 (function () {
   "use strict";
 
   const previousPrintVisit = window.printVisit;
 
-  if (typeof previousPrintVisit !== "function") {
-    console.error("LabNova: print function not found");
-    return;
+  function esc(value) {
+    return String(value == null ? "" : value).replace(
+      /[&<>"']/g,
+      function (c) {
+        return {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;"
+        }[c];
+      }
+    );
+  }
+
+  function flagOf(value, reference) {
+    const v = Number(String(value).replace(",", "."));
+    const m = String(reference || "").match(
+      /(-?\d+(?:\.\d+)?)\s*[-–—]\s*(-?\d+(?:\.\d+)?)/
+    );
+
+    if (!Number.isFinite(v) || !m) return "";
+
+    const a = Number(m[1]);
+    const b = Number(m[2]);
+
+    if (v < Math.min(a, b)) return "↓";
+    if (v > Math.max(a, b)) return "↑";
+    return "";
+  }
+
+  const groups = [
+    {
+      title: "WBC",
+      names: ["WBC", "LYM#", "MXD#", "MID#", "NEUT#", "GRAN#", "LYM%", "MXD%", "MID%", "NEUT%", "GRAN%"]
+    },
+    {
+      title: "RBC",
+      names: ["RBC", "HGB", "HB", "HCT", "MCV", "MCH", "MCHC", "RDW-CV", "RDW-SD"]
+    },
+    {
+      title: "PLT",
+      names: ["PLT", "MPV", "PDW", "PCT", "P-LCC", "P-LCR"]
+    }
+  ];
+
+  function renderGroup(group, parameters) {
+    const ordered = group.names
+      .map(name => parameters.find(p =>
+        String(p.name).toUpperCase() === name
+      ))
+      .filter(Boolean);
+
+    const rows = ordered.map(p => {
+      const flag = flagOf(p.result, p.reference);
+      const abnormal = !!flag;
+      const color = abnormal ? "#c00000" : "#172b3a";
+
+      return `
+        <tr>
+          <td>${esc(p.name)}</td>
+          <td style="color:${color};font-weight:bold">${flag}</td>
+          <td style="color:${color};font-weight:bold">${esc(p.result)}</td>
+          <td>${esc(p.unit)}</td>
+        </tr>`;
+    }).join("");
+
+    return `
+      <div class="ha-group">
+        <table>
+          <thead>
+            <tr>
+              <th>Para.</th>
+              <th>Flag</th>
+              <th>Result</th>
+              <th>Unit</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows || '<tr><td colspan="4">—</td></tr>'}
+          </tbody>
+        </table>
+        <div class="ha-chart">
+          <strong>${group.title}</strong>
+          <div>Histogram data not available</div>
+        </div>
+      </div>`;
   }
 
   window.printVisit = function (visit) {
-    if (!visit || !Array.isArray(visit.results)) {
+    const cbc = (visit.results || []).find(item =>
+      item.name === "CBC" && Array.isArray(item.parameters)
+    );
+
+    if (!cbc) {
       return previousPrintVisit(visit);
     }
 
-    const fixedVisit = {
-      ...visit,
-      results: visit.results.flatMap(function (item) {
+    const area = document.getElementById("printArea");
+    if (!area) return;
 
-        if (
-          item.name !== "CBC" ||
-          !Array.isArray(item.parameters)
-        ) {
-          return [item];
+    const parameters = cbc.parameters;
+
+    const otherRows = (visit.results || [])
+      .filter(item => item !== cbc)
+      .map(item => `
+        <tr>
+          <td>${esc(item.name)}</td>
+          <td>${esc(item.result)}</td>
+          <td>${esc(item.unit)}</td>
+          <td>${esc(item.reference)}</td>
+        </tr>`
+      ).join("");
+
+    area.innerHTML = `
+      <style>
+        .ha-report {
+          direction:ltr;
+          font-family:Arial,Tahoma,sans-serif;
+          color:#172b3a;
+          width:100%;
         }
+        .ha-header {
+          text-align:center;
+          border-bottom:2px solid #087b91;
+          padding-bottom:8px;
+          margin-bottom:10px;
+        }
+        .ha-patient {
+          display:grid;
+          grid-template-columns:repeat(4,1fr);
+          border:1px solid #8999a5;
+          margin-bottom:12px;
+          text-align:center;
+          font-size:11px;
+        }
+        .ha-patient div {
+          padding:6px 3px;
+          border:1px solid #c5d0d8;
+        }
+        .ha-groups {
+          display:grid;
+          grid-template-columns:repeat(3,minmax(0,1fr));
+          gap:5px;
+          align-items:start;
+        }
+        .ha-group table {
+          width:100%;
+          border-collapse:collapse;
+          table-layout:fixed;
+          font-size:10px;
+          margin:0;
+        }
+        .ha-group th {
+          background:#8ec9e8;
+          color:#102d43;
+          padding:5px 2px;
+          border:1px solid white;
+        }
+        .ha-group td {
+          padding:5px 2px;
+          border:1px solid #d0dce3;
+          text-align:center;
+          overflow-wrap:anywhere;
+        }
+        .ha-group td:first-child {
+          text-align:left;
+          font-weight:bold;
+        }
+        .ha-chart {
+          height:105px;
+          background:#101820;
+          color:white;
+          margin-top:4px;
+          text-align:center;
+          padding:8px 3px;
+          box-sizing:border-box;
+          font-size:10px;
+        }
+        .ha-chart strong {
+          display:block;
+          font-size:14px;
+          margin-bottom:22px;
+        }
+        .ha-chart div {
+          color:#cbd5df;
+          font-size:9px;
+        }
+        .ha-other {
+          margin-top:15px;
+          font-size:11px;
+        }
+        @media print {
+          .ha-report { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+          .ha-group th,.ha-chart {
+            -webkit-print-color-adjust:exact;
+            print-color-adjust:exact;
+          }
+        }
+      </style>
 
-        return item.parameters
-          .filter(function (p) {
-            return String(p.result || "").trim() !== "";
-          })
-          .map(function (p) {
-            return {
-              name: "CBC - " + p.name,
-              result: p.result,
-              unit: p.unit || "",
-              reference: p.reference || ""
-            };
-          });
-      })
-    };
+      <div class="ha-report">
+        <div class="ha-header">
+          <h2>مختبر التميز الطبي التخصصي</h2>
+          <strong>CBC - COMPLETE BLOOD COUNT</strong>
+        </div>
 
-    previousPrintVisit(fixedVisit);
+        <div class="ha-patient">
+          <div><b>Sample ID</b><br>${esc(visit.number)}</div>
+          <div><b>Test Date</b><br>${esc(visit.date || "")}</div>
+          <div><b>Name</b><br>${esc(visit.patient)}</div>
+          <div><b>Age / Gender</b><br>${esc(visit.age || "")} / ${esc(visit.gender || "")}</div>
+        </div>
+
+        <div class="ha-groups">
+          ${groups.map(group => renderGroup(group, parameters)).join("")}
+        </div>
+
+        ${otherRows ? `
+          <div class="ha-other">
+            <h3>Other Tests</h3>
+            <table>
+              <thead>
+                <tr><th>Test</th><th>Result</th><th>Unit</th><th>Reference</th></tr>
+              </thead>
+              <tbody>${otherRows}</tbody>
+            </table>
+          </div>` : ""}
+      </div>`;
+
+    window.print();
   };
 
-  console.log("LabNova CBC Print Fix Ready");
-
+  console.log("LabNova HA360 CBC layout ready");
 })();
+
 
 </script>
 
