@@ -4585,6 +4585,433 @@ document.querySelectorAll(
   console.log("LabNova HA360 CBC print fixed");
 })();
 
+<!-- LABNOVA: STRUCTURED BLOOD FILM / MALARIA / ICT -->
+<script>
+(function () {
+  "use strict";
+
+  const definitions = {
+    "Blood Film": [
+      {
+        section: "Red Cell Morphology",
+        name: "RBC morphology",
+        options: [
+          "Normocytic normochromic",
+          "Microcytic hypochromic",
+          "Macrocytic",
+          "Anisocytosis",
+          "Poikilocytosis",
+          "Polychromasia",
+          "Target cells",
+          "Sickle cells",
+          "Spherocytes",
+          "Schistocytes",
+          "Elliptocytes",
+          "Other"
+        ]
+      },
+      {
+        section: "White Cell Morphology",
+        name: "WBC morphology",
+        options: [
+          "Normal morphology",
+          "Neutrophilia",
+          "Neutropenia",
+          "Lymphocytosis",
+          "Lymphopenia",
+          "Atypical lymphocytes",
+          "Blasts seen",
+          "Left shift",
+          "Toxic granulation",
+          "Other"
+        ]
+      },
+      {
+        section: "Platelets",
+        name: "Platelet estimate / morphology",
+        options: [
+          "Adequate",
+          "Increased",
+          "Reduced",
+          "Clumping present",
+          "Giant platelets",
+          "Other"
+        ]
+      },
+      {
+        section: "Other Findings",
+        name: "Other microscopic findings",
+        options: []
+      },
+      {
+        section: "Conclusion",
+        name: "Blood film impression",
+        options: []
+      }
+    ],
+
+    "Malaria Parasite": [
+      {
+        section: "Microscopy",
+        name: "Thick film",
+        options: ["Not Seen", "Seen", "Indeterminate"]
+      },
+      {
+        section: "Microscopy",
+        name: "Thin film",
+        options: ["Not Seen", "Seen", "Not Performed", "Indeterminate"]
+      },
+      {
+        section: "Parasite Identification",
+        name: "Plasmodium species",
+        options: [
+          "P. falciparum",
+          "P. vivax",
+          "P. malariae",
+          "P. ovale",
+          "P. knowlesi",
+          "Mixed infection",
+          "Not identified"
+        ]
+      },
+      {
+        section: "Parasite Identification",
+        name: "Parasite stages",
+        options: [
+          "Ring forms",
+          "Trophozoites",
+          "Schizonts",
+          "Gametocytes",
+          "Mixed stages",
+          "Not identified"
+        ]
+      },
+      {
+        section: "Parasite Quantification",
+        name: "Parasite density",
+        unit: "parasites/µL",
+        options: []
+      },
+      {
+        section: "Parasite Quantification",
+        name: "Counting method",
+        options: [
+          "Parasites per µL (WBC-based calculation)",
+          "Parasites per 200 WBC",
+          "Parasites per 500 WBC",
+          "Other method"
+        ]
+      },
+      {
+        section: "Parasite Quantification",
+        name: "Semi-quantitative grade (if used)",
+        options: ["1+", "2+", "3+", "4+"]
+      },
+      {
+        section: "Comments",
+        name: "Microscopy comments",
+        options: []
+      }
+    ],
+
+    "ICT for malaria": [
+      {
+        section: "Rapid Test",
+        name: "Test result",
+        options: ["Negative", "Positive", "Invalid"]
+      },
+      {
+        section: "Rapid Test",
+        name: "Antigen detected",
+        options: [
+          "PfHRP2",
+          "pLDH",
+          "Pan-pLDH",
+          "PfHRP2 + Pan-pLDH",
+          "Other / Kit-specific"
+        ]
+      },
+      {
+        section: "Rapid Test",
+        name: "Test kit / brand",
+        options: []
+      },
+      {
+        section: "Comments",
+        name: "Comments",
+        options: []
+      }
+    ]
+  };
+
+  const oldRenderFields = window.renderFields;
+  const oldCollectResults = window.collectResults;
+  const oldPrintVisit = window.printVisit;
+
+  function escapeHTML(value) {
+    return String(value == null ? "" : value).replace(
+      /[&<>"']/g,
+      function (c) {
+        return {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;"
+        }[c];
+      }
+    );
+  }
+
+  function createStructuredBox(test) {
+    const box = document.createElement("div");
+    box.className = "test-fields ln-structured-box";
+    box.dataset.structuredTest = test;
+
+    box.style.cssText =
+      "border-right:5px solid #2563a6;" +
+      "background:#f5f9fc;padding:12px;" +
+      "margin:12px 0;border-radius:9px;";
+
+    const heading = document.createElement("h3");
+    heading.textContent = test;
+    heading.style.color = "#2563a6";
+    box.appendChild(heading);
+
+    definitions[test].forEach(function (field, index) {
+      const group = document.createElement("div");
+
+      group.style.cssText =
+        "background:white;border:1px solid #d7e1e8;" +
+        "padding:10px;margin-top:10px;border-radius:7px;";
+
+      const label = document.createElement("label");
+      label.textContent = field.name;
+      label.style.cssText =
+        "display:block;font-weight:bold;margin-bottom:6px;";
+
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "ln-structured-value";
+      input.dataset.section = field.section;
+      input.dataset.parameter = field.name;
+      input.dataset.unit = field.unit || "";
+      input.placeholder = "Enter result";
+      input.dir = "ltr";
+      input.style.cssText =
+        "width:100%;box-sizing:border-box;";
+
+      if (field.options && field.options.length) {
+        const list = document.createElement("datalist");
+        list.id = "ln-options-" +
+          test.replace(/[^a-z0-9]/gi, "") + "-" + index;
+
+        input.setAttribute("list", list.id);
+
+        field.options.forEach(function (value) {
+          const option = document.createElement("option");
+          option.value = value;
+          list.appendChild(option);
+        });
+
+        group.append(label, input, list);
+      } else {
+        group.append(label, input);
+      }
+
+      box.appendChild(group);
+    });
+
+    const note = document.createElement("small");
+    note.style.cssText =
+      "display:block;margin-top:10px;color:#647786;";
+
+    note.textContent =
+      test === "Malaria Parasite"
+        ? "Record only observed findings. Use the laboratory SOP for parasite counting."
+        : "Choose a suggested value or enter a custom result.";
+
+    box.appendChild(note);
+    return box;
+  }
+
+  window.renderFields = function () {
+    if (typeof oldRenderFields === "function") {
+      oldRenderFields.apply(this, arguments);
+    }
+
+    const container = document.getElementById("resultFields");
+    if (!container) return;
+
+    Object.keys(definitions).forEach(function (test) {
+      const selected = selectedTests.includes(test);
+
+      const existing = Array.from(
+        container.querySelectorAll(".test-fields")
+      ).find(function (element) {
+        const heading = element.querySelector("strong, h3");
+        return heading && heading.textContent.trim() === test;
+      });
+
+      if (!selected) {
+        if (existing) existing.remove();
+        return;
+      }
+
+      const newBox = createStructuredBox(test);
+
+      if (existing) {
+        existing.replaceWith(newBox);
+      } else {
+        container.appendChild(newBox);
+      }
+    });
+  };
+
+  window.collectResults = function () {
+    const results =
+      typeof oldCollectResults === "function"
+        ? oldCollectResults()
+        : [];
+
+    return results.map(function (item) {
+      if (!definitions[item.name]) return item;
+
+      const box = document.querySelector(
+        '.ln-structured-box[data-structured-test="' +
+        item.name + '"]'
+      );
+
+      if (!box) return item;
+
+      const details = Array.from(
+        box.querySelectorAll(".ln-structured-value")
+      ).map(function (input) {
+        return {
+          section: input.dataset.section,
+          parameter: input.dataset.parameter,
+          value: input.value.trim(),
+          unit: input.dataset.unit || "",
+          reference: ""
+        };
+      });
+
+      return {
+        name: item.name,
+        details: details
+      };
+    });
+  };
+
+  window.printVisit = function (visit) {
+    const results = Array.isArray(visit.results)
+      ? visit.results
+      : [];
+
+    const hasStructured = results.some(function (item) {
+      return definitions[item.name] &&
+        Array.isArray(item.details);
+    });
+
+    const hasCBC = results.some(function (item) {
+      return item.name === "CBC" &&
+        Array.isArray(item.parameters);
+    });
+
+    // Keep the existing CBC report unchanged.
+    if (!hasStructured || hasCBC) {
+      return oldPrintVisit(visit);
+    }
+
+    const area = document.getElementById("printArea");
+    if (!area) return;
+
+    let rows = "";
+
+    results.forEach(function (item) {
+      if (!Array.isArray(item.details)) {
+        const value = item.result || item.value || "";
+        if (!String(value).trim()) return;
+
+        rows += "<tr><td>" +
+          escapeHTML(item.name) +
+          "</td><td>" +
+          escapeHTML(value) +
+          "</td><td>" +
+          escapeHTML(item.unit || "") +
+          "</td><td>" +
+          escapeHTML(item.reference || "") +
+          "</td></tr>";
+
+        return;
+      }
+
+      let lastSection = "";
+
+      item.details.forEach(function (detail) {
+        if (!String(detail.value || "").trim()) return;
+
+        if (detail.section !== lastSection) {
+          lastSection = detail.section;
+
+          rows +=
+            '<tr><th colspan="4" style="background:#eaf3f7;text-align:left">' +
+            escapeHTML(item.name + " — " + lastSection) +
+            "</th></tr>";
+        }
+
+        rows += "<tr><td>" +
+          escapeHTML(detail.parameter) +
+          "</td><td>" +
+          escapeHTML(detail.value) +
+          "</td><td>" +
+          escapeHTML(detail.unit || "") +
+          "</td><td>" +
+          escapeHTML(detail.reference || "") +
+          "</td></tr>";
+      });
+    });
+
+    area.innerHTML =
+      '<style>' +
+      '.ln-structured-report{font:12px Arial,Tahoma,sans-serif;direction:ltr;color:#172b3a}' +
+      '.ln-structured-report header{text-align:center;border-bottom:2px solid #087b91;padding:8px;margin-bottom:12px}' +
+      '.ln-structured-report .patient{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:14px}' +
+      '.ln-structured-report .patient div{border:1px solid #cbd8df;padding:7px}' +
+      '.ln-structured-report table{width:100%;border-collapse:collapse}' +
+      '.ln-structured-report th,.ln-structured-report td{border:1px solid #cbd8df;padding:7px;text-align:left;vertical-align:top;overflow-wrap:anywhere}' +
+      '@media print{.ln-structured-report{-webkit-print-color-adjust:exact;print-color-adjust:exact}}' +
+      '</style>' +
+
+      '<div class="ln-structured-report">' +
+      '<header><h2>مختبر التميز الطبي التخصصي</h2><b>LABORATORY REPORT</b></header>' +
+
+      '<div class="patient">' +
+      '<div><b>Patient:</b> ' + escapeHTML(visit.patient) + '</div>' +
+      '<div><b>Visit No:</b> ' + escapeHTML(visit.number) + '</div>' +
+      '<div><b>Date:</b> ' + escapeHTML(visit.date || "") + '</div>' +
+      '<div><b>Age / Gender:</b> ' +
+      escapeHTML(visit.age || "") + ' / ' +
+      escapeHTML(visit.gender || "") + '</div>' +
+      '<div><b>Doctor:</b> ' + escapeHTML(visit.doctor || "") + '</div>' +
+      '</div>' +
+
+      '<table><thead><tr>' +
+      '<th>Test / Parameter</th><th>Result</th><th>Unit</th><th>Reference</th>' +
+      '</tr></thead><tbody>' + rows + '</tbody></table>' +
+
+      '<p>Notes: ' + escapeHTML(visit.notes || "") + '</p>' +
+      '</div>';
+
+    window.print();
+  };
+
+  console.log("LabNova structured microscopy fields loaded.");
+
+})();
+</script>
+<!-- END LABNOVA STRUCTURED MICROSCOPY -->
+
 </script>
 
 
